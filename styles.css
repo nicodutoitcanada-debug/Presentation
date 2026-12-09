@@ -5200,7 +5200,6 @@ button{font:inherit}
   background:rgba(0,0,0,.26);
   color:#fff;cursor:pointer;
   z-index:22;
-  padding:12%;
   padding:clamp(10px,1.4vw,19px);
   filter:drop-shadow(0 3px 9px rgba(0,0,0,.7));
   transition:background .18s,opacity .18s;
@@ -5274,4 +5273,16 @@ button{font:inherit}
   .showcase-video-shell .showcase-playback-controls{padding:4px 7px;gap:3px}
   .showcase-video-shell .showcase-icon-button{width:34px;height:34px;padding:7px}
   .showcase-time{font-size:11px}
+}
+
+/* Override legacy loader visibility selectors before the initial play. */
+.showcase-video-shell:not(.has-started) .showcase-playback-controls{
+  opacity:0;
+  visibility:hidden;
+  pointer-events:none;
+}
+.showcase-video-shell.has-started.is-loading .showcase-playback-controls{
+  opacity:1;
+  visibility:visible;
+  pointer-events:auto;
 }
