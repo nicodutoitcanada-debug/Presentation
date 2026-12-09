@@ -3,7 +3,6 @@ const page2 = document.getElementById('page-2');
 
 const continueBtn = document.getElementById('continueBtn');
 const playCluster = document.getElementById('playCluster');
-const homeBtn = document.getElementById('homeBtn');
 const fullscreenBtn = document.getElementById('fullscreenBtn');
 
 const blueBackground = document.getElementById('blueBackground');
@@ -62,14 +61,11 @@ const showcaseTimeline = document.getElementById('showcaseTimeline');
 const showcaseTime = document.getElementById('showcaseTime');
 const showcaseFullscreen = document.getElementById('showcaseFullscreen');
 
-// iPhone: hide both fullscreen entry points until native video fullscreen
-// is verified with the presentation on a physical iPhone.
+// iPhone only restricts document fullscreen, not native video fullscreen.
 const isIPhone = /iPhone|iPod/i.test(navigator.userAgent || '');
 if(isIPhone){
-  for(const button of [fullscreenBtn,showcaseFullscreen]){
-    button.hidden = true;
-    button.style.setProperty('display','none','important');
-  }
+  fullscreenBtn.hidden = true;
+  fullscreenBtn.style.setProperty('display','none','important');
 }
 const showcaseRestartBtn = document.getElementById('showcaseRestartBtn');
 const showcasePlaybackControls = document.querySelector('.showcase-playback-controls');
@@ -143,7 +139,17 @@ let showcaseWantPlay = false;
 let showcaseHasStarted = false;
 let showcaseScrubbing = false;
 let showcaseControlsTimer = null;
-let showcaseScrubPointer = null;
+let showcaseSeekTarget = null;
+let showcaseSeekDebounce = null;
+let showcaseSeekTimeout = null;
+
+function clearShowcaseSeek(){
+  if(showcaseSeekDebounce !== null) clearTimeout(showcaseSeekDebounce);
+  if(showcaseSeekTimeout !== null) clearTimeout(showcaseSeekTimeout);
+  showcaseSeekDebounce = null;
+  showcaseSeekTimeout = null;
+  showcaseSeekTarget = null;
+}
 
 function clearShowcaseControlsTimer(){
   if(showcaseControlsTimer !== null) clearTimeout(showcaseControlsTimer);
@@ -464,7 +470,7 @@ function showcaseBufferedAhead(video){
 
 function warmShowcaseAhead(){
   if(!videoShowcaseStage.classList.contains('is-visible') ||
-     !showcaseWantPlay || showcaseClip >= 5 ||
+     !showcaseWantPlay || showcaseSeekTarget !== null || showcaseScrubbing || showcaseClip >= 5 ||
      showcaseVideo.paused || showcaseVideo.readyState < 3) return;
   const v = showcaseVideo;
   const ahead = showcaseBufferedAhead(v);
@@ -1525,13 +1531,18 @@ function updateShowcaseTimeline(){
   const duration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
   showcaseTimeline.disabled = !duration;
   showcaseTimeline.max = duration || 1;
-  if(!showcaseScrubbing) showcaseTimeline.value = Math.min(v.currentTime || 0,duration);
+  if(!showcaseScrubbing && showcaseSeekTarget === null){
+    showcaseTimeline.value = Math.min(v.currentTime || 0,duration);
+  }else if(showcaseSeekTarget !== null){
+    showcaseTimeline.value = Math.min(showcaseSeekTarget,duration);
+  }
   const at = Number(showcaseTimeline.value);
   const played = duration ? Math.min(100,at/duration*100) : 0;
   const buffered = duration ? Math.min(100,Math.max(played,((v.currentTime || 0)+showcaseBufferedAhead(v))/duration*100)) : 0;
   showcaseTimeline.style.setProperty('--played',played+'%');
   showcaseTimeline.style.setProperty('--buffered',buffered+'%');
   showcaseTime.textContent = formatShowcaseTime(at)+' / '+formatShowcaseTime(duration);
+  showcaseTimeline.setAttribute('aria-valuetext',formatShowcaseTime(at)+' of '+formatShowcaseTime(duration));
 }
 
 function updateShowcasePlayIcon(){
@@ -1545,10 +1556,7 @@ function resetShowcaseControls(){
   showcaseHasStarted = false;
   showcaseScrubbing = false;
   clearShowcaseControlsTimer();
-  if(showcaseScrubPointer !== null && showcaseTimeline.hasPointerCapture(showcaseScrubPointer)){
-    showcaseTimeline.releasePointerCapture(showcaseScrubPointer);
-  }
-  showcaseScrubPointer = null;
+  clearShowcaseSeek();
   showcaseVideoShell.classList.remove('has-started','is-ready','controls-visible');
   showcasePlaybackControls.setAttribute('inert','');
   showcasePlaybackControls.setAttribute('aria-hidden','true');
@@ -1692,12 +1700,26 @@ function playShowcaseClip(clip){
     showShowcaseControls();
     console.warn('Showcase video failed:',video.error);
   };
+  const seeked = () => {
+    if(!isCurrent()) return;
+    if(showcaseSeekTarget !== null && Math.abs(video.currentTime-showcaseSeekTarget) < 0.6){
+      if(showcaseSeekDebounce === null && !showcaseScrubbing) clearShowcaseSeek();
+    }
+    if(!showcaseWantPlay || video.readyState >= 2) hideShowcaseVideoLoader();
+    progress();
+    scheduleShowcaseControlsHide();
+  };
   const listeners = {
     loadedmetadata:ready, loadeddata:ready, canplay:ready,
-    durationchange:ready, playing, play:updateShowcasePlayIcon,
+    durationchange:ready, playing, play:() => {
+      if(!isCurrent()) return;
+      showcaseWantPlay = true;
+      updateShowcasePlayIcon();
+    },
     waiting:buffering, stalled:() => { if(video.readyState < 3) buffering(); },
     progress, timeupdate:progress, pause:paused, error:failed,
-    seeked:progress
+    seeked, webkitbeginfullscreen:syncShowcaseFullscreen,
+    webkitendfullscreen:syncShowcaseFullscreen
   };
   Object.entries(listeners).forEach(([event,fn]) => video.addEventListener(event,fn));
   showcaseCleanup = () => {
@@ -2562,70 +2584,75 @@ showcasePlayBtn.addEventListener('click',() => {
 });
 
 showcaseRestartBtn.addEventListener('click',() => {
+  clearShowcaseSeek();
+  showcaseScrubbing = false;
   if(showcaseVideo.readyState >= 1) showcaseVideo.currentTime = 0;
   requestShowcasePlay();
 });
 
-// Pointer capture keeps the seek gesture active even if the finger leaves
-// the narrow slider. Preview while dragging; seek once on release.
-function previewShowcaseSeek(event){
-  const duration = showcaseVideo.duration;
-  const rect = showcaseTimeline.getBoundingClientRect();
-  if(!Number.isFinite(duration) || duration <= 0 || rect.width <= 0) return;
-  const ratio = Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
-  showcaseTimeline.value = ratio * duration;
-  updateShowcaseTimeline();
-}
-function commitShowcaseSeek(){
-  const duration = showcaseVideo.duration;
-  if(Number.isFinite(duration) && duration > 0){
-    const target = Math.max(0,Math.min(duration-.01,Number(showcaseTimeline.value)));
-    // Free bandwidth for a seek into a not-yet-buffered part of the video.
-    dropShowcaseStandby();
-    try{ showcaseVideo.currentTime = target; }
-    catch(err){ console.warn('Video seek unavailable:',err); }
+// Use the native HTML range input rather than suppressing its touch behavior.
+// Keep a requested position visible until the media element confirms the seek.
+function applyShowcaseSeek(){
+  if(showcaseSeekDebounce !== null) clearTimeout(showcaseSeekDebounce);
+  showcaseSeekDebounce = null;
+  const video = showcaseVideo;
+  const target = showcaseSeekTarget;
+  const session = showcaseSession;
+  if(target === null || video.readyState < 1) return;
+  dropShowcaseStandby();
+  try{
+    video.currentTime = target;
+  }catch(err){
+    clearShowcaseSeek();
+    updateShowcaseTimeline();
+    console.warn('Video seek unavailable:',err);
+    return;
   }
-  showcaseScrubbing = false;
+  if(showcaseSeekTimeout !== null) clearTimeout(showcaseSeekTimeout);
+  showcaseSeekTimeout = setTimeout(() => {
+    if(session !== showcaseSession || video !== showcaseVideo) return;
+    // Never report a position indefinitely if the browser cannot reach it.
+    clearShowcaseSeek();
+    updateShowcaseTimeline();
+    scheduleShowcaseControlsHide();
+  },12000);
+}
+function queueShowcaseSeek(immediate){
+  const duration = showcaseVideo.duration;
+  if(!Number.isFinite(duration) || duration <= 0) return;
+  showcaseSeekTarget = Math.max(0,Math.min(duration-.05,Number(showcaseTimeline.value)));
   updateShowcaseTimeline();
   showShowcaseControls();
+  if(showcaseSeekDebounce !== null) clearTimeout(showcaseSeekDebounce);
+  if(immediate){
+    showcaseSeekDebounce = null;
+    applyShowcaseSeek();
+  }else{
+    showcaseSeekDebounce = setTimeout(applyShowcaseSeek,100);
+  }
 }
-showcaseTimeline.addEventListener('pointerdown',event => {
-  if(showcaseTimeline.disabled || showcaseScrubPointer !== null || event.button > 0) return;
-  event.preventDefault();
-  showcaseScrubPointer = event.pointerId;
+showcaseTimeline.addEventListener('pointerdown',() => {
+  if(showcaseTimeline.disabled) return;
   showcaseScrubbing = true;
   clearShowcaseControlsTimer();
-  showcaseTimeline.setPointerCapture(event.pointerId);
-  previewShowcaseSeek(event);
 });
-showcaseTimeline.addEventListener('pointermove',event => {
-  if(event.pointerId !== showcaseScrubPointer) return;
-  event.preventDefault();
-  previewShowcaseSeek(event);
+showcaseTimeline.addEventListener('input',() => {
+  queueShowcaseSeek(false);
 });
-showcaseTimeline.addEventListener('pointerup',event => {
-  if(event.pointerId !== showcaseScrubPointer) return;
-  event.preventDefault();
-  previewShowcaseSeek(event);
-  showcaseScrubPointer = null;
-  commitShowcaseSeek();
-  if(showcaseTimeline.hasPointerCapture(event.pointerId)) showcaseTimeline.releasePointerCapture(event.pointerId);
-});
-function cancelShowcaseScrub(event){
-  if(event.pointerId !== showcaseScrubPointer) return;
-  showcaseScrubPointer = null;
+showcaseTimeline.addEventListener('change',() => {
   showcaseScrubbing = false;
-  updateShowcaseTimeline();
+  queueShowcaseSeek(true);
+});
+function finishShowcaseScrub(){
+  if(!showcaseScrubbing) return;
+  showcaseScrubbing = false;
+  if(showcaseSeekTarget !== null) applyShowcaseSeek();
   showShowcaseControls();
 }
-showcaseTimeline.addEventListener('pointercancel',cancelShowcaseScrub);
-showcaseTimeline.addEventListener('lostpointercapture',cancelShowcaseScrub);
-// Keep keyboard and assistive-technology range input functional.
-showcaseTimeline.addEventListener('input',() => {
-  if(showcaseScrubPointer !== null) return;
-  showcaseScrubbing = true;
-  commitShowcaseSeek();
-});
+window.addEventListener('pointerup',finishShowcaseScrub);
+window.addEventListener('pointercancel',finishShowcaseScrub);
+showcaseTimeline.addEventListener('blur',finishShowcaseScrub);
+
 
 showcaseVideoShell.addEventListener('click',event => {
   if(!showcaseHasStarted || event.target.closest('button,input,.showcase-playback-controls')) return;
@@ -2646,7 +2673,8 @@ showcasePlaybackControls.addEventListener('focusin',showShowcaseControls);
 
 function syncShowcaseFullscreen(){
   const active = document.fullscreenElement === showcaseVideoShell ||
-    document.webkitFullscreenElement === showcaseVideoShell;
+    document.webkitFullscreenElement === showcaseVideoShell ||
+    !!showcaseVideo.webkitDisplayingFullscreen;
   showcaseFullscreen.classList.toggle('is-fullscreen',active);
   showcaseFullscreen.setAttribute('aria-label',active?'Exit video fullscreen':'Video fullscreen');
   showcaseFullscreen.title = active?'Exit fullscreen':'Fullscreen video';
@@ -2655,7 +2683,24 @@ function syncShowcaseFullscreen(){
 document.addEventListener('fullscreenchange',syncShowcaseFullscreen);
 document.addEventListener('webkitfullscreenchange',syncShowcaseFullscreen);
 showcaseFullscreen.addEventListener('click',async() => {
-  if(isIPhone) return;
+  // iOS requires the native video fullscreen call directly in a user gesture.
+  const video = showcaseVideo;
+  if(isIPhone){
+    try{
+      if(video.webkitDisplayingFullscreen && video.webkitExitFullscreen){
+        video.webkitExitFullscreen();
+        return;
+      }
+      const enter = video.webkitEnterFullscreen || video.webkitEnterFullScreen;
+      if(enter){
+        enter.call(video);
+        return;
+      }
+    }catch(err){
+      console.warn('Native iPhone video fullscreen unavailable:',err);
+      return;
+    }
+  }
   try{
     if(document.fullscreenElement === showcaseVideoShell){
       await document.exitFullscreen();
@@ -2688,7 +2733,6 @@ sphereFallbackBackBtn.addEventListener('click',() => {
   panoramaContinueBtn.disabled = false;
 });
 
-homeBtn.addEventListener('click',resetIntro);
 
 
 
