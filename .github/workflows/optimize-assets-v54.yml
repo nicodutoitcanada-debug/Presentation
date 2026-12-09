@@ -1,0 +1,153 @@
+name: Optimize remaining presentation assets
+on:
+  push:
+    branches: [asset-optimization-v54]
+    paths: ['.github/workflows/optimize-assets-v54.yml']
+permissions:
+  contents: write
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare encoder tools
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python3 -m pip install --quiet pillow
+      - name: Encode remaining three videos
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/hvs-assets
+          for f in "Blue Background.mp4" "MP4/old method.mp4" "MP4/new method.mp4"; do
+            width=1440; rate=1250; quality=22
+            if [[ "$f" == "Blue Background.mp4" ]]; then width=960; rate=650; quality=24; fi
+            out="/tmp/hvs-assets/$(basename "$f")"
+            ffmpeg -hide_banner -loglevel error -y -i "$f" -map 0:v:0 -map '0:a?' -vf "scale='min($width,iw)':-2" -c:v libx264 -preset fast -crf "$quality" -maxrate "${rate}k" -bufsize "$((rate*2))k" -pix_fmt yuv420p -c:a aac -b:a 80k -force_key_frames 'expr:gte(t,n_forced*2)' -movflags +faststart "$out"
+            python3 - "$f" "$out" <<'PY'
+          import json,subprocess,os,sys
+          from fractions import Fraction
+          def probe(p):
+              return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',p]))
+          a,b=map(probe,sys.argv[1:])
+          av,bv=[next(s for s in x['streams'] if s['codec_type']=='video') for x in (a,b)]
+          assert abs(float(a['format']['duration'])-float(b['format']['duration']))<0.5
+          assert abs(av['width']/av['height']-bv['width']/bv['height'])<0.01
+          assert abs(float(Fraction(av['avg_frame_rate']))-float(Fraction(bv['avg_frame_rate'])))<0.1
+          assert bv['codec_name']=='h264'
+          data=open(sys.argv[2],'rb').read()
+          assert 0<data.find(b'moov')<data.find(b'mdat')
+          print(sys.argv[1],os.path.getsize(sys.argv[1]),'->',os.path.getsize(sys.argv[2]))
+          PY
+            if [ "$(stat -c%s "$out")" -lt "$(( $(stat -c%s "$f") * 90 / 100 ))" ]; then mv "$out" "$f"; fi
+          done
+      - name: Optimize images and animation frames without visible pixel changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageChops
+          import re, base64, json
+          root=Path('.')
+          def verify(src,dst):
+              with Image.open(src) as a, Image.open(dst) as b:
+                  a,b=a.convert('RGBA'),b.convert('RGBA')
+                  assert a.size==b.size, str(src)
+                  # Check alpha exactly; check RGB on black and white composites.
+                  assert a.getchannel('A').tobytes()==b.getchannel('A').tobytes(),str(src)
+                  for bg in [(0,0,0,255),(255,255,255,255)]:
+                      c=Image.new('RGBA',a.size,bg)
+                      assert Image.alpha_composite(c,a).convert('RGB').tobytes()==Image.alpha_composite(c,b).convert('RGB').tobytes(),str(src)
+          js=Path('app.js'); html=Path('index.html'); css=Path('styles.css'); book=Path('book-demo.html')
+          frames=[]
+          for folder in ['Title 01','Title 02']:
+              frames += [Path('Sequences')/folder/f'Title{i:02d}.png' for i in range(69)]
+          before=after=0
+          for src in frames:
+              assert src.is_file(),str(src)
+              dst=src.with_suffix('.webp')
+              with Image.open(src) as im: im.convert('RGBA').save(dst,lossless=True,quality=80,method=4,exact=True)
+              verify(src,dst)
+              before+=src.stat().st_size; after+=dst.stat().st_size
+          print('Used animation frames:',len(frames),before,'->',after)
+          assert after<before
+          s=js.read_text()
+          # Four references: one preloader and three sequence playback functions.
+          old=".padStart(2,'0')}.png"
+          assert s.count(old)==4,s.count(old)
+          s=s.replace(old,".padStart(2,'0')}.webp")
+          js.write_text(s)
+          # Preserve floor-plan/mask registration: same dimensions and pixels.
+          for src in [Path('Plan/top view.png'),Path('Plan/cam view.png'),Path('Plan/camera.png'),Path('play-icon.png')]:
+              tmp=src.with_name(src.stem+'.temp.png')
+              with Image.open(src) as im: im.save(tmp,optimize=True)
+              verify(src,tmp)
+              if tmp.stat().st_size<src.stat().st_size: tmp.replace(src)
+              else: tmp.unlink()
+          # Lossless WebP only when smaller; retain original PNG as a backup.
+          for src in [Path('mountain.png'),Path('logo.png')]:
+              dst=src.with_suffix('.webp')
+              with Image.open(src) as im: im.convert('RGBA').save(dst,lossless=True,quality=80,method=4,exact=True)
+              verify(src,dst)
+              if dst.stat().st_size<src.stat().st_size:
+                  print(src,src.stat().st_size,'->',dst.stat().st_size)
+                  for p in [js,html,css,book]:
+                      p.write_text(p.read_text().replace(src.name,dst.name))
+              else: dst.unlink()
+          # Move the inline JPEG out of the entry HTML without recompressing it.
+          h=html.read_text()
+          pattern=r'src="data:image/jpeg;base64,([^"]+)"'
+          m=re.search(pattern,h)
+          assert m and len(re.findall(pattern,h))==1
+          data=base64.b64decode(m.group(1),validate=True)
+          dest=Path('Plan/panorama.jpg')
+          dest.write_bytes(data)
+          with Image.open(dest) as im: im.verify()
+          h=h[:m.start()]+'src="Plan/panorama.jpg"'+h[m.end():]
+          html.write_text(h)
+          PY
+      - name: Stage downloads and reuse the real background video
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('app.js');s=p.read_text()
+          def replace(a,b):
+              global s
+              assert s.count(a)==1,(a[:80],s.count(a))
+              s=s.replace(a,b)
+          replace("    const video = document.createElement('video');\n    let settled = false;", """    const existing = src === 'Blue Background.mp4' ? blueBackground :
+              src === 'MP4/old method.mp4' ? oldMethodVideo :
+              src === 'MP4/new method.mp4' ? newMethodVideo : null;
+              const video = existing || document.createElement('video');
+              let settled = false;""")
+          replace("    video.src = src;\n    video.load();", """    if(video.readyState >= 2){ finish(); return; }
+              if(!existing){
+                video.src = src;
+                video.load();
+              }""")
+          replace("    preloadImageFile('Plan/mask.jpg')","    preloadImageFile('Plan/mask.jpg'),\n    preloadImageFile('Plan/panorama.jpg')")
+          replace("""// By the time the user is interacting with the sphere, the next title
+          // sequence and its looping background should already be in cache.
+          warmNextStep(
+            preloadSequenceFolder('Title 02'),
+            preloadVideoFile('Blue Background.mp4')
+          );""","// Title 02 is preloaded when the panorama is reached, not at initial entry.")
+          replace("  technologyContinueBtn.disabled = true;\n\n  technologyPanel.classList", "  technologyContinueBtn.disabled = true;\n  warmNextStep(preloadSequence2());\n\n  technologyPanel.classList")
+          p.write_text(s)
+          PY
+          node --check app.js
+          git diff --stat
+      - name: Save verified optimized assets on isolated branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- 'Blue Background.mp4' MP4 'Plan' Sequences app.js index.html styles.css book-demo.html mountain.png logo.png play-icon.png
+          for f in mountain.webp logo.webp; do if [ -f "$f" ]; then git add "$f"; fi; done
+          git diff --cached --stat
+          git commit -m "Optimize remaining videos and lossless visual assets"
+          git push origin HEAD:asset-optimization-v54
