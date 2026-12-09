@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Home View Online Presentation</title>
-  <link rel="stylesheet" href="styles.css?v=48">
+  <link rel="stylesheet" href="styles.css?v=50">
 </head>
 <body>
 <main id="presentation" class="presentation">
@@ -211,7 +211,9 @@
         <button id="showcaseCenterPlay" class="showcase-center-play" type="button" aria-label="Play video" hidden>
           <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 10 Q18 9 18 12 V52 Q18 55 21 53 L53 34 Q56 32 53 30 Z" fill="currentColor"/></svg>
         </button>
-        <div class="showcase-playback-controls" aria-label="Video controls">
+        <div class="showcase-playback-controls" aria-label="Video controls" aria-hidden="true" inert>
+          <input id="showcaseTimeline" class="showcase-timeline" type="range" min="0" max="1" step="0.1" value="0" aria-label="Video timeline" disabled>
+          <div class="showcase-control-row">
           <button id="showcasePlayBtn" class="showcase-icon-button showcase-toggle" type="button" aria-label="Play" title="Play">
             <svg class="showcase-play-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 L21 12 L7 20 Z" fill="currentColor"/></svg>
             <svg class="showcase-pause-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor"/></svg>
@@ -219,12 +221,12 @@
           <button id="showcaseRestartBtn" class="showcase-icon-button" type="button" aria-label="Play from beginning" title="Play from beginning">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8 M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <input id="showcaseTimeline" class="showcase-timeline" type="range" min="0" max="1" step="0.1" value="0" aria-label="Video timeline" disabled>
           <span id="showcaseTime" class="showcase-time">0:00 / 0:00</span>
           <button id="showcaseFullscreen" class="showcase-icon-button showcase-video-fullscreen" type="button" aria-label="Video fullscreen" title="Fullscreen video">
             <svg class="showcase-expand-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <svg class="showcase-collapse-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
+          </div>
         </div>
       </div>
 
@@ -840,6 +842,6 @@
 
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>
