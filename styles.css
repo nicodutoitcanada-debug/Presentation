@@ -5137,6 +5137,8 @@ button{font:inherit}
 }
 @media (orientation:landscape) and (max-height:620px){
   #page-2 .technology-panel{
+    left:auto;
+    right:4%;
     top:auto;
     bottom:4%;
     min-height:0;
