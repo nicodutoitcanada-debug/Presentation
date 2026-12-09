@@ -61,6 +61,16 @@ const showcaseCenterPlay = document.getElementById('showcaseCenterPlay');
 const showcaseTimeline = document.getElementById('showcaseTimeline');
 const showcaseTime = document.getElementById('showcaseTime');
 const showcaseFullscreen = document.getElementById('showcaseFullscreen');
+
+// iPhone: hide both fullscreen entry points until native video fullscreen
+// is verified with the presentation on a physical iPhone.
+const isIPhone = /iPhone|iPod/i.test(navigator.userAgent || '');
+if(isIPhone){
+  for(const button of [fullscreenBtn,showcaseFullscreen]){
+    button.hidden = true;
+    button.style.setProperty('display','none','important');
+  }
+}
 const showcaseRestartBtn = document.getElementById('showcaseRestartBtn');
 const showcasePlaybackControls = document.querySelector('.showcase-playback-controls');
 
@@ -2534,6 +2544,7 @@ function syncShowcaseFullscreen(){
 document.addEventListener('fullscreenchange',syncShowcaseFullscreen);
 document.addEventListener('webkitfullscreenchange',syncShowcaseFullscreen);
 showcaseFullscreen.addEventListener('click',async() => {
+  if(isIPhone) return;
   try{
     if(document.fullscreenElement === showcaseVideoShell){
       await document.exitFullscreen();
@@ -2585,6 +2596,7 @@ if(copyMarieEmailBtn){
 }
 
 fullscreenBtn.addEventListener('click',async() => {
+  if(isIPhone) return;
   try{
     if(!document.fullscreenElement){
       await document.documentElement.requestFullscreen();
