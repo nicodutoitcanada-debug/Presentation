@@ -330,7 +330,10 @@ function preloadImageFile(src){
 
 function preloadVideoFile(src){
   return cachePromise(`video:${src}`,() => new Promise((resolve,reject) => {
-    const video = document.createElement('video');
+    const existing = src === 'Blue Background.mp4' ? blueBackground :
+    src === 'MP4/old method.mp4' ? oldMethodVideo :
+    src === 'MP4/new method.mp4' ? newMethodVideo : null;
+    const video = existing || document.createElement('video');
     let settled = false;
 
     const finish = () => {
@@ -361,8 +364,11 @@ function preloadVideoFile(src){
     video.addEventListener('canplaythrough',finish,{once:true});
     video.addEventListener('error',fail,{once:true});
 
-    video.src = src;
-    video.load();
+    if(video.readyState >= 2){ finish(); return; }
+    if(!existing){
+      video.src = src;
+      video.load();
+    }
 
     // Do not hang forever on browsers that are conservative with preloading.
     setTimeout(finish,8000);
@@ -373,7 +379,7 @@ function preloadSequenceFolder(folder){
   const promises = [];
 
   for(let i=FIRST_FRAME;i<=LAST_FRAME;i++){
-    const src = `Sequences/${folder}/Title${String(i).padStart(2,'0')}.png`;
+    const src = `Sequences/${folder}/Title${String(i).padStart(2,'0')}.webp`;
     promises.push(preloadImageFile(src));
   }
 
@@ -421,11 +427,12 @@ function warmNextStep(...promises){
 
 function preloadPlanStep(){
   return Promise.all([
-    preloadImageFile('logo.png'),
+    preloadImageFile('logo.webp'),
     preloadImageFile('Plan/top view.png'),
     preloadImageFile('Plan/camera.png'),
     preloadImageFile('Plan/cam view.png'),
-    preloadImageFile('Plan/mask.jpg')
+    preloadImageFile('Plan/mask.jpg'),
+    preloadImageFile('Plan/panorama.jpg')
   ]);
 }
 
@@ -528,8 +535,8 @@ function preloadOwnershipStep(){
 function preloadGraphStep(){
   return Promise.all([
     preloadVideoFile('Blue Background.mp4'),
-    preloadImageFile('mountain.png'),
-    preloadImageFile('logo.png'),
+    preloadImageFile('mountain.webp'),
+    preloadImageFile('logo.webp'),
     preloadImageFile('assets/speed-lightning.svg'),
     preloadImageFile('assets/speed-bars.svg'),
     preloadImageFile('assets/speed-trophy.svg')
@@ -542,7 +549,7 @@ function preloadGraphStep(){
    ========================================================= */
 
 function framePath(frame){
-  return `Sequences/Title 01/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 01/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadSequence(){
@@ -677,6 +684,7 @@ async function openPanoramaExplanation(){
   if(!page2.classList.contains('active')) return;
 
   technologyContinueBtn.disabled = true;
+  warmNextStep(preloadSequence2());
 
   technologyPanel.classList.add('is-fading-out');
   planBranding.classList.add('is-fading-out');
@@ -1299,7 +1307,7 @@ function installSphereInteraction(){
    ========================================================= */
 
 function framePath2(frame){
-  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadSequence2(){
@@ -2321,7 +2329,7 @@ function resetSpeedStage(){
    ========================================================= */
 
 function finalFramePath(frame){
-  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadFinalSequence(){
@@ -2540,12 +2548,7 @@ sphereBackBtn.addEventListener('click',backOutsideSphere);
 
 sphereContinueBtn.addEventListener('click',openLeapSection);
 
-// By the time the user is interacting with the sphere, the next title
-// sequence and its looping background should already be in cache.
-warmNextStep(
-  preloadSequenceFolder('Title 02'),
-  preloadVideoFile('Blue Background.mp4')
-);
+// Title 02 is preloaded when the panorama is reached, not at initial entry.
 
 sequenceContinueBtn2.addEventListener('click',openVideoShowcase);
 
