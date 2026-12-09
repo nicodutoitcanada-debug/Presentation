@@ -1449,13 +1449,12 @@ function setShowcaseCopy(clip){
   if(clip === 5){
     showcaseCopy.innerHTML = `
       <p>
-        Exterior selections can be explored with the same level of freedom.
-        Here, the buyer is changing the cladding, but the same approach can
-        support a wide range of outdoor features and finish combinations.
+        Buyers can personalize the exterior of their future home, exploring
+        different house styles, architectural designs, finishes and colour combinations.
       </p>
       <p>
-        Buyers can compare options visually in context, helping them make
-        exterior decisions with greater confidence before those choices are built.
+        From the front yard to the backyard, they can visualize their outdoor
+        spaces and see how their choices come together before construction begins.
       </p>
     `;
   }
