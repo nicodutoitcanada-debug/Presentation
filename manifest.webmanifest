@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Home View Solutions | Online Presentation",
+  "short_name": "Home View",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090b0d",
+  "theme_color": "#090b0d",
+  "icons": [
+    {
+      "src": "./game-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
