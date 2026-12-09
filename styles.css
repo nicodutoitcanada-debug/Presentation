@@ -5080,3 +5080,108 @@ button{font:inherit}
     margin-top:8px;
   }
 }
+
+
+/* V41 — Page 2: keep the Continue action inside the visible slide.
+   Only the copy scrolls when it cannot fit; heading and button do not shrink. */
+#page-2 .technology-panel{
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  min-height:0;
+  max-height:73.5%;
+}
+#page-2 .technology-panel h2{
+  flex:0 0 auto;
+}
+#page-2 .technology-body{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,.35) transparent;
+}
+#page-2 .technology-body p:last-child{
+  margin-bottom:0;
+}
+#page-2 .panel-continue-button{
+  flex:0 0 auto;
+  min-width:0;
+  min-height:44px;
+}
+
+@media (min-width:761px), (orientation:landscape){
+  #page-2 .plan-stage{
+    top:50dvh;
+    width:min(100vw,177.7778dvh);
+    height:min(56.25vw,100dvh);
+  }
+}
+@media (min-width:901px){
+  #page-2 .technology-panel{
+    min-height:55%;
+    padding:clamp(12px,3.1vh,30px) clamp(16px,2.45vw,34px) clamp(12px,3.5vh,34px);
+  }
+  #page-2 .technology-panel h2{
+    margin-bottom:clamp(10px,2.6vh,26px);
+  }
+  #page-2 .technology-body p{
+    margin-bottom:clamp(10px,2.2vh,22px);
+  }
+  #page-2 .panel-continue-button{
+    margin-top:clamp(12px,3.8vh,38px);
+  }
+}
+@media (orientation:landscape) and (max-height:620px){
+  #page-2 .technology-panel{
+    top:auto;
+    bottom:4%;
+    min-height:0;
+    max-height:79%;
+    width:min(43%,500px);
+    padding:clamp(7px,2vh,14px) clamp(10px,2vw,22px);
+    border-radius:18px;
+  }
+  #page-2 .technology-panel h2{
+    font-size:clamp(16px,3.4vh,23px);
+    margin-bottom:clamp(5px,1.3vh,12px);
+  }
+  #page-2 .technology-body{
+    font-size:clamp(12px,2.6vh,16px);
+    line-height:1.22;
+  }
+  #page-2 .technology-body p{
+    margin-bottom:8px;
+  }
+  #page-2 .panel-continue-button{
+    height:44px;
+    margin-top:clamp(6px,1.6vh,14px);
+    padding:0 12px;
+    font-size:13px;
+  }
+}
+@media (orientation:portrait) and (max-width:760px){
+  #page-2 .technology-panel{
+    max-height:none;
+  }
+  #page-2 .panel-continue-button{
+    height:44px;
+    min-height:44px;
+  }
+}
+@media (orientation:portrait) and (max-width:760px) and (max-height:600px){
+  #page-2 .technology-panel{
+    top:39%;
+    padding:10px 14px;
+  }
+  #page-2 .technology-panel h2{
+    font-size:18px;
+    margin-bottom:6px;
+  }
+  #page-2 .panel-continue-button{
+    margin-top:6px;
+  }
+}
