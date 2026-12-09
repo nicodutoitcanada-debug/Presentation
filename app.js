@@ -1435,13 +1435,12 @@ function setShowcaseCopy(clip){
   if(clip === 4){
     showcaseCopy.innerHTML = `
       <p>
-        On the balcony, the home buyer can switch from a generic environment
-        to the view from the actual property being purchased.
+        By selecting their lot, buyers can experience the view from the actual
+        property they are purchasing.
       </p>
       <p>
-        This helps connect the digital experience to the real location,
-        giving the buyer a much more meaningful sense of what living there
-        will actually feel like.
+        They can also explore how sunlight moves through their future home
+        at different times of the day and throughout the year.
       </p>
     `;
     return;
