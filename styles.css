@@ -5286,3 +5286,59 @@ button{font:inherit}
   visibility:visible;
   pointer-events:auto;
 }
+
+
+/* V50 — rounded-corner safe video controls and touch scrubbing. */
+.showcase-video-shell .showcase-playback-controls{
+  left:0;right:0;bottom:0;width:auto;min-width:0;
+  transform:none;
+  display:flex;flex-direction:column;flex-wrap:nowrap;
+  align-items:stretch;justify-content:center;
+  gap:0;
+  padding:5px clamp(24px,3vw,42px) max(13px,env(safe-area-inset-bottom));
+  border-radius:0;
+  background:rgba(0,0,0,.5);
+  z-index:23;
+  transition:opacity .25s ease,visibility .25s;
+}
+.showcase-video-shell:not(.controls-visible) .showcase-playback-controls{
+  opacity:0;visibility:hidden;pointer-events:none;
+}
+.showcase-video-shell.has-started.controls-visible .showcase-playback-controls{
+  opacity:1;visibility:visible;pointer-events:auto;
+}
+.showcase-control-row{
+  display:flex;align-items:center;gap:clamp(3px,1vw,12px);min-width:0;width:100%;
+}
+.showcase-video-shell .showcase-icon-button{
+  flex:0 0 38px;width:38px;height:38px;padding:7px;
+  align-self:center;overflow:visible;touch-action:manipulation;
+}
+.showcase-video-shell .showcase-video-fullscreen{
+  margin-left:auto;flex-shrink:0;
+}
+.showcase-video-shell .showcase-video-fullscreen[hidden]{display:none!important}
+.showcase-control-row .showcase-time{
+  flex:1 1 auto;min-width:0;white-space:nowrap;
+}
+.showcase-video-shell .showcase-timeline{
+  display:block;flex:none;width:100%;min-width:0;max-width:100%;
+  height:30px;touch-action:none;pointer-events:auto;
+  position:relative;z-index:1;cursor:pointer;
+}
+.showcase-video-shell .showcase-timeline::-webkit-slider-runnable-track{height:5px}
+.showcase-video-shell .showcase-timeline::-moz-range-track{height:5px}
+.showcase-video-shell .showcase-timeline::-webkit-slider-thumb{width:16px;height:16px;margin-top:-5.5px}
+.showcase-video-shell .showcase-timeline::-moz-range-thumb{width:16px;height:16px}
+.showcase-video-shell:not(.controls-visible) .showcase-timeline{pointer-events:none}
+.showcase-video-shell .showcase-icon-button svg{overflow:visible}
+@media(max-width:760px){
+  .showcase-video-shell .showcase-playback-controls{
+    padding:1px 22px max(9px,env(safe-area-inset-bottom));gap:0;
+  }
+  .showcase-video-shell .showcase-icon-button{width:36px;height:36px;flex-basis:36px;padding:7px}
+  .showcase-video-shell .showcase-timeline{height:25px}
+}
+.showcase-video-shell:fullscreen .showcase-playback-controls{
+  padding-left:max(24px,env(safe-area-inset-left));padding-right:max(24px,env(safe-area-inset-right));
+}
