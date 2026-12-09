@@ -57,7 +57,10 @@ const showcaseCopy = document.getElementById('showcaseCopy');
 const showcaseNextBtn = document.getElementById('showcaseNextBtn');
 
 const showcasePlayBtn = document.getElementById('showcasePlayBtn');
-const showcasePauseBtn = document.getElementById('showcasePauseBtn');
+const showcaseCenterPlay = document.getElementById('showcaseCenterPlay');
+const showcaseTimeline = document.getElementById('showcaseTimeline');
+const showcaseTime = document.getElementById('showcaseTime');
+const showcaseFullscreen = document.getElementById('showcaseFullscreen');
 const showcaseRestartBtn = document.getElementById('showcaseRestartBtn');
 const showcasePlaybackControls = document.querySelector('.showcase-playback-controls');
 
@@ -127,6 +130,8 @@ let showcasePreparedClip = 0;
 let showcaseSession = 0;
 let showcaseCleanup = null;
 let showcaseWantPlay = false;
+let showcaseHasStarted = false;
+let showcaseScrubbing = false;
 
 let oldMethodTransitionRunning = false;
 let oldMethodTimers = [];
@@ -210,6 +215,7 @@ function initShowcaseVideoLoader(){
 }
 
 function showShowcaseVideoLoader(){
+  if(showcaseVideoShell.classList.contains('is-loading')) return;
   initShowcaseVideoLoader();
 
   showcaseVideoShell.classList.add('is-loading');
@@ -417,7 +423,7 @@ function showcaseBufferedAhead(video){
 
 function warmShowcaseAhead(){
   if(!videoShowcaseStage.classList.contains('is-visible') ||
-     !showcaseWantPlay || showcaseClip >= 5 || showcaseStandby ||
+     !showcaseWantPlay || showcaseClip >= 5 ||
      showcaseVideo.paused || showcaseVideo.readyState < 3) return;
   const v = showcaseVideo;
   const ahead = showcaseBufferedAhead(v);
@@ -426,7 +432,12 @@ function warmShowcaseAhead(){
   // Save Data / slow connections: do not compete with current playback.
   const connection = navigator.connection;
   if(connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
-  if(!fullyBuffered && ahead < 12) return;
+  if(showcaseStandby){
+    if(fullyBuffered) showcaseStandby.preload = 'auto';
+    return;
+  }
+  // Avoid even a metadata request until there is a healthy playback buffer.
+  if(!fullyBuffered && ahead < 20) return;
   const standby = document.createElement('video');
   standby.muted = true;
   standby.defaultMuted = true;
@@ -451,6 +462,7 @@ function stopShowcasePlayback(){
   dropShowcaseStandby();
   releaseShowcaseMedia(showcaseVideo);
   showcasePreparedClip = 0;
+  resetShowcaseControls();
   hideShowcaseVideoLoader();
 }
 
@@ -1356,6 +1368,9 @@ async function openLeapSection(){
   sphereStage.setAttribute('aria-hidden','true');
   sphereMode = 'hidden';
 
+  // Prime the first clip during the explanatory transition, using the same
+  // media element that will be played. No extra video downloads are created.
+  prepareShowcaseFirst();
   // Brief clean black hold.
   await wait(280);
 
@@ -1459,10 +1474,62 @@ function setShowcaseCopy(clip){
   }
 }
 
+function formatShowcaseTime(seconds){
+  if(!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+  return Math.floor(seconds/60) + ':' + String(Math.floor(seconds%60)).padStart(2,'0');
+}
+
+function updateShowcaseTimeline(){
+  const v = showcaseVideo;
+  const duration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+  showcaseTimeline.disabled = !duration;
+  showcaseTimeline.max = duration || 1;
+  if(!showcaseScrubbing) showcaseTimeline.value = Math.min(v.currentTime || 0,duration);
+  const at = Number(showcaseTimeline.value);
+  const played = duration ? Math.min(100,at/duration*100) : 0;
+  const buffered = duration ? Math.min(100,Math.max(played,((v.currentTime || 0)+showcaseBufferedAhead(v))/duration*100)) : 0;
+  showcaseTimeline.style.setProperty('--played',played+'%');
+  showcaseTimeline.style.setProperty('--buffered',buffered+'%');
+  showcaseTime.textContent = formatShowcaseTime(at)+' / '+formatShowcaseTime(duration);
+}
+
+function updateShowcasePlayIcon(){
+  const playing = showcaseWantPlay && !showcaseVideo.paused;
+  showcasePlayBtn.classList.toggle('is-playing',playing);
+  showcasePlayBtn.setAttribute('aria-label',playing?'Pause':'Play');
+  showcasePlayBtn.title = playing?'Pause':'Play';
+}
+
+function resetShowcaseControls(){
+  showcaseHasStarted = false;
+  showcaseScrubbing = false;
+  showcaseVideoShell.classList.remove('has-started','is-ready');
+  showcaseCenterPlay.hidden = true;
+  showcasePlaybackControls.classList.remove('is-visible');
+  showcaseTimeline.disabled = true;
+  showcaseTimeline.value = 0;
+  showcaseTimeline.max = 1;
+  showcaseTimeline.style.setProperty('--played','0%');
+  showcaseTimeline.style.setProperty('--buffered','0%');
+  showcaseTime.textContent = '0:00 / 0:00';
+  updateShowcasePlayIcon();
+}
+
+function revealShowcasePlay(){
+  if(showcaseHasStarted) return;
+  hideShowcaseVideoLoader();
+  showcaseVideoShell.classList.add('is-ready');
+  showcaseCenterPlay.hidden = false;
+}
+
 function requestShowcasePlay(){
   const video = showcaseVideo;
   const session = showcaseSession;
+  showcaseHasStarted = true;
   showcaseWantPlay = true;
+  showcaseCenterPlay.hidden = true;
+  showcaseVideoShell.classList.add('has-started');
+  showcasePlaybackControls.classList.add('is-visible');
   if(video.error || !video.getAttribute('src')){
     video.preload = 'auto';
     video.src = showcaseSource(showcaseClip);
@@ -1470,11 +1537,13 @@ function requestShowcasePlay(){
   }
   if(video.readyState < 3) showShowcaseVideoLoader();
   const promise = video.play();
+  updateShowcasePlayIcon();
   if(promise) promise.catch(err => {
     if(session !== showcaseSession || video !== showcaseVideo || !showcaseWantPlay) return;
     if(err.name === 'AbortError') return;
     showcaseWantPlay = false;
     hideShowcaseVideoLoader();
+    updateShowcasePlayIcon();
     console.warn('Showcase playback could not start:',err);
   });
 }
@@ -1487,8 +1556,9 @@ function playShowcaseClip(clip){
   showcaseVideo.pause();
   showcaseClip = clip;
   setShowcaseCopy(clip);
+  resetShowcaseControls();
 
-  // Promote the preloaded element itself, preserving its native buffer.
+  // Promote the standby element, preserving buffered bytes.
   if(showcaseStandby && showcaseStandbyClip === clip && !showcaseStandby.error){
     const previous = showcaseVideo;
     const next = showcaseStandby;
@@ -1509,19 +1579,30 @@ function playShowcaseClip(clip){
 
   const video = showcaseVideo;
   let loaderTimer = null;
+  let readyTimer = null;
   const isCurrent = () => session === showcaseSession && video === showcaseVideo;
   const clearLoaderTimer = () => {
     if(loaderTimer !== null) clearTimeout(loaderTimer);
     loaderTimer = null;
   };
+  const clearReadyTimer = () => {
+    if(readyTimer !== null) clearTimeout(readyTimer);
+    readyTimer = null;
+  };
+  const ready = () => {
+    if(!isCurrent()) return;
+    updateShowcaseTimeline();
+    if(video.readyState >= 2 && !showcaseHasStarted){
+      clearReadyTimer();
+      revealShowcasePlay();
+    }
+  };
   const buffering = () => {
     if(!isCurrent() || !showcaseWantPlay) return;
-    // A stalling active clip always wins bandwidth over a speculative request.
     dropShowcaseStandby();
     showShowcaseVideoLoader();
-    clearLoaderTimer();
-    // Keep manual playback controls accessible even if a connection stalls.
-    loaderTimer = setTimeout(() => {
+    if(loaderTimer === null) loaderTimer = setTimeout(() => {
+      loaderTimer = null;
       if(isCurrent()) hideShowcaseVideoLoader();
     },8000);
   };
@@ -1529,43 +1610,57 @@ function playShowcaseClip(clip){
     if(!isCurrent()) return;
     clearLoaderTimer();
     hideShowcaseVideoLoader();
+    updateShowcasePlayIcon();
     warmShowcaseAhead();
   };
   const progress = () => {
-    if(isCurrent()) warmShowcaseAhead();
+    if(!isCurrent()) return;
+    ready();
+    warmShowcaseAhead();
   };
   const paused = () => {
     if(!isCurrent()) return;
+    showcaseWantPlay = false;
     clearLoaderTimer();
-    hideShowcaseVideoLoader();
+    if(showcaseHasStarted) hideShowcaseVideoLoader();
+    updateShowcasePlayIcon();
   };
   const failed = () => {
     if(!isCurrent()) return;
     showcaseWantPlay = false;
     clearLoaderTimer();
-    hideShowcaseVideoLoader();
+    clearReadyTimer();
+    if(!showcaseHasStarted) revealShowcasePlay();
+    else hideShowcaseVideoLoader();
+    updateShowcasePlayIcon();
     console.warn('Showcase video failed:',video.error);
   };
   const listeners = {
-    playing, waiting:buffering, stalled:() => {
-      if(video.readyState < 3) buffering();
-    }, progress, timeupdate:progress, pause:paused, error:failed
+    loadedmetadata:ready, loadeddata:ready, canplay:ready,
+    durationchange:ready, playing, play:updateShowcasePlayIcon,
+    waiting:buffering, stalled:() => { if(video.readyState < 3) buffering(); },
+    progress, timeupdate:progress, pause:paused, error:failed,
+    seeked:progress
   };
   Object.entries(listeners).forEach(([event,fn]) => video.addEventListener(event,fn));
   showcaseCleanup = () => {
     clearLoaderTimer();
+    clearReadyTimer();
     Object.entries(listeners).forEach(([event,fn]) => video.removeEventListener(event,fn));
   };
 
   video.preload = 'auto';
+  showShowcaseVideoLoader();
   if(showcasePreparedClip !== clip || video.error || !video.getAttribute('src')){
     video.src = showcaseSource(clip);
     showcasePreparedClip = clip;
   }
-  // Native HTML video starts as soon as it has enough data; no full download gate.
-  requestShowcasePlay();
-  if(video.readyState < 3) buffering();
-  // The following non-showcase stage retains its own loading logic.
+  // Mobile Safari may defer first-frame decoding until a user gesture.
+  // Never trap the viewer behind the loader on such browsers.
+  readyTimer = setTimeout(() => {
+    if(isCurrent() && !showcaseHasStarted) revealShowcasePlay();
+  },5000);
+  ready();
 }
 
 async function changeShowcaseClip(nextClip){
@@ -1637,7 +1732,6 @@ async function openVideoShowcase(){
   });
 
   setTimeout(() => {
-    showcasePlaybackControls.classList.add('is-visible');
     showcaseFooter.classList.add('is-visible');
   }, 380);
 
@@ -2396,17 +2490,70 @@ speedContinueBtn.addEventListener('click',openFinalDemoStage);
 speedMobileContinueBtn.addEventListener('click',openFinalDemoStage);
 
 
-showcasePlayBtn.addEventListener('click',requestShowcasePlay);
+showcaseCenterPlay.addEventListener('click',requestShowcasePlay);
 
-showcasePauseBtn.addEventListener('click',() => {
-  showcaseWantPlay = false;
-  showcaseVideo.pause();
-  hideShowcaseVideoLoader();
+showcasePlayBtn.addEventListener('click',() => {
+  if(showcaseWantPlay && !showcaseVideo.paused){
+    showcaseWantPlay = false;
+    showcaseVideo.pause();
+    hideShowcaseVideoLoader();
+    updateShowcasePlayIcon();
+  }else{
+    requestShowcasePlay();
+  }
 });
 
 showcaseRestartBtn.addEventListener('click',() => {
   if(showcaseVideo.readyState >= 1) showcaseVideo.currentTime = 0;
   requestShowcasePlay();
+});
+
+showcaseTimeline.addEventListener('input',() => {
+  showcaseScrubbing = true;
+  updateShowcaseTimeline();
+});
+showcaseTimeline.addEventListener('change',() => {
+  if(Number.isFinite(showcaseVideo.duration)){
+    showcaseVideo.currentTime = Math.min(showcaseVideo.duration,Number(showcaseTimeline.value));
+  }
+  showcaseScrubbing = false;
+  updateShowcaseTimeline();
+});
+showcaseTimeline.addEventListener('pointercancel',() => {
+  showcaseScrubbing = false;
+  updateShowcaseTimeline();
+});
+
+function syncShowcaseFullscreen(){
+  const active = document.fullscreenElement === showcaseVideoShell ||
+    document.webkitFullscreenElement === showcaseVideoShell;
+  showcaseFullscreen.classList.toggle('is-fullscreen',active);
+  showcaseFullscreen.setAttribute('aria-label',active?'Exit video fullscreen':'Video fullscreen');
+  showcaseFullscreen.title = active?'Exit fullscreen':'Fullscreen video';
+}
+document.addEventListener('fullscreenchange',syncShowcaseFullscreen);
+document.addEventListener('webkitfullscreenchange',syncShowcaseFullscreen);
+showcaseFullscreen.addEventListener('click',async() => {
+  try{
+    if(document.fullscreenElement === showcaseVideoShell){
+      await document.exitFullscreen();
+    }else if(document.webkitFullscreenElement === showcaseVideoShell && document.webkitExitFullscreen){
+      document.webkitExitFullscreen();
+    }else if(showcaseVideoShell.requestFullscreen){
+      await showcaseVideoShell.requestFullscreen();
+    }else if(showcaseVideoShell.webkitRequestFullscreen){
+      showcaseVideoShell.webkitRequestFullscreen();
+    }else if(showcaseVideo.webkitEnterFullscreen){
+      showcaseVideo.webkitEnterFullscreen();
+    }else{
+      console.warn('Video fullscreen is unavailable on this browser.');
+    }
+  }catch(err){
+    if(showcaseVideo.webkitEnterFullscreen){
+      try{ showcaseVideo.webkitEnterFullscreen(); return; }catch(fallbackError){}
+    }
+    console.warn('Video fullscreen unavailable:',err);
+  }
 });
 
 sphereFallbackBackBtn.addEventListener('click',() => {
