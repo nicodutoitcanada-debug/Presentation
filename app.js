@@ -47,7 +47,7 @@ const sequenceContinueBtn2 = document.getElementById('sequenceContinueBtn2');
 
 const videoShowcaseStage = document.getElementById('videoShowcaseStage');
 const videoShowcaseCard = document.getElementById('videoShowcaseCard');
-const showcaseVideo = document.getElementById('showcaseVideo');
+let showcaseVideo = document.getElementById('showcaseVideo');
 
 const showcaseVideoLoader = document.getElementById('showcaseVideoLoader');
 const showcaseVideoLoaderLottie = document.getElementById('showcaseVideoLoaderLottie');
@@ -120,8 +120,13 @@ let showcaseTransitionRunning = false;
 let showcaseClipChangeRunning = false;
 let showcaseVideoLoaderAnimation = null;
 
-const showcaseBufferPool = new Map();
-let showcaseBackgroundBufferStarted = false;
+// V45 — native progressive playback; one active video and at most one standby.
+let showcaseStandby = null;
+let showcaseStandbyClip = 0;
+let showcasePreparedClip = 0;
+let showcaseSession = 0;
+let showcaseCleanup = null;
+let showcaseWantPlay = false;
 
 let oldMethodTransitionRunning = false;
 let oldMethodTimers = [];
@@ -372,80 +377,81 @@ function preloadPlanStep(){
 }
 
 
-function getBufferedShowcaseVideo(clip){
-  if(showcaseBufferPool.has(clip)){
-    return showcaseBufferPool.get(clip);
-  }
+function showcaseSource(clip){
+  return 'MP4/Vid_' + String(clip).padStart(2,'0') + '.mp4?v=45';
+}
 
-  const video = document.createElement('video');
-  video.preload = 'auto';
-  video.muted = true;
-  video.playsInline = true;
-  video.setAttribute('playsinline','');
-  video.style.position = 'fixed';
-  video.style.width = '1px';
-  video.style.height = '1px';
-  video.style.opacity = '0';
-  video.style.pointerEvents = 'none';
-  video.style.left = '-9999px';
-  video.style.top = '-9999px';
-  video.src = `MP4/Vid_${String(clip).padStart(2,'0')}.mp4`;
-
-  /*
-    Keeping the preload video attached is intentional.
-    Mobile browsers are much more likely to continue buffering an attached
-    media element than a detached temporary one.
-  */
-  document.body.appendChild(video);
+function releaseShowcaseMedia(video){
+  if(!video) return;
+  video.pause();
+  video.removeAttribute('src');
+  video.preload = 'none';
   video.load();
-
-  showcaseBufferPool.set(clip,video);
-  return video;
 }
 
-function bufferShowcaseClip(clip){
-  const video = getBufferedShowcaseVideo(clip);
-
-  // Calling load again is harmless and encourages mobile browsers to resume
-  // fetching if they previously suspended the preload.
-  if(video.readyState < 3){
-    try{ video.load(); }catch(err){}
+function dropShowcaseStandby(){
+  if(showcaseStandby){
+    releaseShowcaseMedia(showcaseStandby);
+    showcaseStandby.remove();
   }
-
-  return video;
+  showcaseStandby = null;
+  showcaseStandbyClip = 0;
 }
 
-function warmShowcaseAhead(fromClip){
-  /*
-    Buffer TWO clips ahead instead of only one.
-    9–16 MB videos are large for mobile, so this gives the browser much more
-    time while the viewer is reading/watching the current slide.
-  */
-  for(let clip=fromClip+1; clip<=Math.min(5,fromClip+2); clip++){
-    bufferShowcaseClip(clip);
-    warmNextStep(preloadShowcaseClip(clip));
+function prepareShowcaseFirst(){
+  if(showcasePreparedClip === 1 && !showcaseVideo.error) return;
+  showcaseVideo.preload = 'auto';
+  showcaseVideo.src = showcaseSource(1);
+  showcasePreparedClip = 1;
+}
+
+function showcaseBufferedAhead(video){
+  for(let i=0; i<video.buffered.length; i++){
+    if(video.buffered.start(i) <= video.currentTime + .05 &&
+       video.buffered.end(i) >= video.currentTime){
+      return video.buffered.end(i) - video.currentTime;
+    }
   }
+  return 0;
 }
 
-function beginShowcaseBackgroundBuffering(){
-  if(showcaseBackgroundBufferStarted) return;
-  showcaseBackgroundBufferStarted = true;
-
-  /*
-    Prime Vid_01 and Vid_02 immediately. Then gently queue the remaining
-    clips rather than firing five large downloads at exactly the same time.
-  */
-  bufferShowcaseClip(1);
-  bufferShowcaseClip(2);
-
-  setTimeout(() => bufferShowcaseClip(3),1200);
-  setTimeout(() => bufferShowcaseClip(4),2600);
-  setTimeout(() => bufferShowcaseClip(5),4200);
+function warmShowcaseAhead(){
+  if(!videoShowcaseStage.classList.contains('is-visible') ||
+     !showcaseWantPlay || showcaseClip >= 5 || showcaseStandby ||
+     showcaseVideo.paused || showcaseVideo.readyState < 3) return;
+  const v = showcaseVideo;
+  const ahead = showcaseBufferedAhead(v);
+  const remaining = Number.isFinite(v.duration) ? v.duration-v.currentTime : Infinity;
+  const fullyBuffered = Number.isFinite(remaining) && ahead >= remaining-.35;
+  // Save Data / slow connections: do not compete with current playback.
+  const connection = navigator.connection;
+  if(connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
+  if(!fullyBuffered && ahead < 12) return;
+  const standby = document.createElement('video');
+  standby.muted = true;
+  standby.defaultMuted = true;
+  standby.playsInline = true;
+  standby.loop = true;
+  standby.setAttribute('playsinline','');
+  standby.setAttribute('aria-hidden','true');
+  standby.hidden = true;
+  // Only request the next clip's metadata unless the active clip is fully buffered.
+  standby.preload = fullyBuffered ? 'auto' : 'metadata';
+  showcaseStandby = standby;
+  showcaseStandbyClip = showcaseClip + 1;
+  showcaseVideoShell.appendChild(standby);
+  standby.src = showcaseSource(showcaseStandbyClip);
 }
 
-function preloadShowcaseClip(clip){
-  bufferShowcaseClip(clip);
-  return preloadVideoFile(`MP4/Vid_${String(clip).padStart(2,'0')}.mp4`);
+function stopShowcasePlayback(){
+  showcaseSession++;
+  showcaseWantPlay = false;
+  if(showcaseCleanup) showcaseCleanup();
+  showcaseCleanup = null;
+  dropShowcaseStandby();
+  releaseShowcaseMedia(showcaseVideo);
+  showcasePreparedClip = 0;
+  hideShowcaseVideoLoader();
 }
 
 function preloadOldMethodStep(){
@@ -1299,13 +1305,8 @@ function playTitleSequence2(){
       sequence2RAF = null;
       sequenceContinueBtn2.classList.add('is-visible');
 
-      // Start buffering the gameplay section while the user is still
-      // looking at the Title 02 end frame.
-      beginShowcaseBackgroundBuffering();
-      warmNextStep(
-        preloadShowcaseClip(1),
-        preloadShowcaseClip(2)
-      );
+      // Warm the actual first playback element, not a duplicate download.
+      prepareShowcaseFirst();
     }
   }
 
@@ -1419,14 +1420,12 @@ function setShowcaseCopy(clip){
   if(clip === 3){
     showcaseCopy.innerHTML = `
       <p>
-        The same experience continues throughout the home. Here, the buyer
-        is personalizing the main bedroom ensuite and comparing preferences
-        in real time.
+        Buyers can personalize the washrooms throughout their future home,
+        including the main bedroom ensuite, and compare finishes in real time.
       </p>
       <p>
-        That means more of the important design decisions can happen earlier,
-        with a clearer understanding of how individual choices work together
-        before construction is complete.
+        Seeing their selections together helps buyers make confident design
+        decisions before construction begins.
       </p>
     `;
     return;
@@ -1460,90 +1459,120 @@ function setShowcaseCopy(clip){
   }
 }
 
+function requestShowcasePlay(){
+  const video = showcaseVideo;
+  const session = showcaseSession;
+  showcaseWantPlay = true;
+  if(video.error || !video.getAttribute('src')){
+    video.preload = 'auto';
+    video.src = showcaseSource(showcaseClip);
+    showcasePreparedClip = showcaseClip;
+  }
+  if(video.readyState < 3) showShowcaseVideoLoader();
+  const promise = video.play();
+  if(promise) promise.catch(err => {
+    if(session !== showcaseSession || video !== showcaseVideo || !showcaseWantPlay) return;
+    if(err.name === 'AbortError') return;
+    showcaseWantPlay = false;
+    hideShowcaseVideoLoader();
+    console.warn('Showcase playback could not start:',err);
+  });
+}
+
 function playShowcaseClip(clip){
+  const session = ++showcaseSession;
+  if(showcaseCleanup) showcaseCleanup();
+  showcaseCleanup = null;
+  showcaseWantPlay = false;
+  showcaseVideo.pause();
   showcaseClip = clip;
   setShowcaseCopy(clip);
 
-  const src = `MP4/Vid_${String(clip).padStart(2,'0')}.mp4`;
+  // Promote the preloaded element itself, preserving its native buffer.
+  if(showcaseStandby && showcaseStandbyClip === clip && !showcaseStandby.error){
+    const previous = showcaseVideo;
+    const next = showcaseStandby;
+    showcaseStandby = null;
+    showcaseStandbyClip = 0;
+    next.hidden = false;
+    next.removeAttribute('aria-hidden');
+    next.className = previous.className;
+    previous.removeAttribute('id');
+    next.id = 'showcaseVideo';
+    previous.replaceWith(next);
+    releaseShowcaseMedia(previous);
+    showcaseVideo = next;
+    showcasePreparedClip = clip;
+  }else{
+    dropShowcaseStandby();
+  }
 
-  showcaseVideo.pause();
-  showShowcaseVideoLoader();
-
-  let readyHandled = false;
-
-  const cleanupReadyListeners = () => {
-    showcaseVideo.removeEventListener('loadeddata',onReady);
-    showcaseVideo.removeEventListener('canplay',onReady);
-    showcaseVideo.removeEventListener('playing',onPlaying);
-    showcaseVideo.removeEventListener('error',onError);
+  const video = showcaseVideo;
+  let loaderTimer = null;
+  const isCurrent = () => session === showcaseSession && video === showcaseVideo;
+  const clearLoaderTimer = () => {
+    if(loaderTimer !== null) clearTimeout(loaderTimer);
+    loaderTimer = null;
   };
-
-  const onReady = () => {
-    if(readyHandled) return;
-    if(showcaseVideo.readyState < 3) return;
-
-    readyHandled = true;
-    cleanupReadyListeners();
-
-    const p = showcaseVideo.play();
-
-    if(p){
-      p.then(() => {
-        hideShowcaseVideoLoader();
-      }).catch(err => {
-        console.warn(`${src} could not autoplay:`,err);
-        hideShowcaseVideoLoader();
-      });
-    }else{
-      hideShowcaseVideoLoader();
-    }
+  const buffering = () => {
+    if(!isCurrent() || !showcaseWantPlay) return;
+    // A stalling active clip always wins bandwidth over a speculative request.
+    dropShowcaseStandby();
+    showShowcaseVideoLoader();
+    clearLoaderTimer();
+    // Keep manual playback controls accessible even if a connection stalls.
+    loaderTimer = setTimeout(() => {
+      if(isCurrent()) hideShowcaseVideoLoader();
+    },8000);
   };
-
-  const onPlaying = () => {
-    if(!readyHandled){
-      readyHandled = true;
-      cleanupReadyListeners();
-    }
+  const playing = () => {
+    if(!isCurrent()) return;
+    clearLoaderTimer();
+    hideShowcaseVideoLoader();
+    warmShowcaseAhead();
+  };
+  const progress = () => {
+    if(isCurrent()) warmShowcaseAhead();
+  };
+  const paused = () => {
+    if(!isCurrent()) return;
+    clearLoaderTimer();
     hideShowcaseVideoLoader();
   };
-
-  const onError = () => {
-    console.warn(`${src} failed to load.`);
-    cleanupReadyListeners();
-    setTimeout(hideShowcaseVideoLoader,1200);
+  const failed = () => {
+    if(!isCurrent()) return;
+    showcaseWantPlay = false;
+    clearLoaderTimer();
+    hideShowcaseVideoLoader();
+    console.warn('Showcase video failed:',video.error);
+  };
+  const listeners = {
+    playing, waiting:buffering, stalled:() => {
+      if(video.readyState < 3) buffering();
+    }, progress, timeupdate:progress, pause:paused, error:failed
+  };
+  Object.entries(listeners).forEach(([event,fn]) => video.addEventListener(event,fn));
+  showcaseCleanup = () => {
+    clearLoaderTimer();
+    Object.entries(listeners).forEach(([event,fn]) => video.removeEventListener(event,fn));
   };
 
-  showcaseVideo.addEventListener('loadeddata',onReady);
-  showcaseVideo.addEventListener('canplay',onReady);
-  showcaseVideo.addEventListener('playing',onPlaying);
-  showcaseVideo.addEventListener('error',onError,{once:true});
-
-  showcaseVideo.src = src;
-  showcaseVideo.load();
-
-  requestAnimationFrame(() => {
-    if(showcaseVideo.readyState >= 3){
-      onReady();
-    }
-  });
-
-  if(clip < 5){
-    warmShowcaseAhead(clip);
-  }else{
-    warmNextStep(preloadOldMethodStep());
+  video.preload = 'auto';
+  if(showcasePreparedClip !== clip || video.error || !video.getAttribute('src')){
+    video.src = showcaseSource(clip);
+    showcasePreparedClip = clip;
   }
+  // Native HTML video starts as soon as it has enough data; no full download gate.
+  requestShowcasePlay();
+  if(video.readyState < 3) buffering();
+  // The following non-showcase stage retains its own loading logic.
 }
 
 async function changeShowcaseClip(nextClip){
   if(showcaseClipChangeRunning) return;
   showcaseClipChangeRunning = true;
 
-  /*
-    Keep warming the next clips, but never freeze the current slide waiting
-    for a large MP4. If it still needs data, the Lottie loader will be visible
-    inside the video window after the transition.
-  */
-  warmNextStep(preloadShowcaseClip(nextClip));
+  // Do not start another download here; reuse the standby if available.
 
   /*
     Make it unmistakable that this is a NEW slide:
@@ -1589,13 +1618,8 @@ async function openVideoShowcase(){
   if(showcaseTransitionRunning) return;
   showcaseTransitionRunning = true;
 
-  /*
-    Do not hold the entire presentation while a 9–16 MB MP4 finishes.
-    The video slide opens immediately and its in-window Lottie loader
-    handles any remaining buffering.
-  */
-  beginShowcaseBackgroundBuffering();
-  warmNextStep(preloadShowcaseClip(1));
+  // The same element that was warmed on the title screen becomes visible.
+  prepareShowcaseFirst();
 
   leapStage.classList.add('is-leaving-title02');
   await wait(460);
@@ -1625,10 +1649,7 @@ function resetVideoShowcase(){
   showcaseClipChangeRunning = false;
   showcaseClip = 1;
 
-  showcaseVideo.pause();
-  showcaseVideo.currentTime = 0;
-  hideShowcaseVideoLoader();
-  showcaseVideo.src = 'MP4/Vid_01.mp4';
+  stopShowcasePlayback();
 
   videoShowcaseCard.classList.remove('is-visible');
   showcasePlaybackControls.classList.remove('is-visible');
@@ -1684,7 +1705,7 @@ async function openOldMethodSlide(){
 
   videoShowcaseStage.classList.remove('is-visible');
   videoShowcaseStage.setAttribute('aria-hidden','true');
-  showcaseVideo.pause();
+  stopShowcasePlayback();
 
   oldMethodTimers.push(setTimeout(() => {
     oldMethodStage.classList.add('animate-in');
@@ -1865,7 +1886,7 @@ async function openOwnershipSlide(){
 
   await wait(650);
 
-  showcaseVideo.pause();
+  stopShowcasePlayback();
   videoShowcaseStage.classList.remove('is-visible','is-transitioning-out');
   videoShowcaseStage.setAttribute('aria-hidden','true');
 
@@ -2375,23 +2396,17 @@ speedContinueBtn.addEventListener('click',openFinalDemoStage);
 speedMobileContinueBtn.addEventListener('click',openFinalDemoStage);
 
 
-showcasePlayBtn.addEventListener('click',() => {
-  const p = showcaseVideo.play();
-  if(p){
-    p.catch(err => console.warn('Showcase video could not play:',err));
-  }
-});
+showcasePlayBtn.addEventListener('click',requestShowcasePlay);
 
 showcasePauseBtn.addEventListener('click',() => {
+  showcaseWantPlay = false;
   showcaseVideo.pause();
+  hideShowcaseVideoLoader();
 });
 
 showcaseRestartBtn.addEventListener('click',() => {
-  showcaseVideo.currentTime = 0;
-  const p = showcaseVideo.play();
-  if(p){
-    p.catch(err => console.warn('Showcase video could not restart:',err));
-  }
+  if(showcaseVideo.readyState >= 1) showcaseVideo.currentTime = 0;
+  requestShowcasePlay();
 });
 
 sphereFallbackBackBtn.addEventListener('click',() => {
