@@ -431,7 +431,7 @@ function preloadPlanStep(){
 
 
 function showcaseSource(clip){
-  return 'MP4/Vid_' + String(clip).padStart(2,'0') + '.mp4?v=46';
+  return 'MP4/Vid_' + String(clip).padStart(2,'0') + '.mp4?v=53';
 }
 
 function releaseShowcaseMedia(video){
