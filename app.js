@@ -1391,7 +1391,7 @@ function setShowcaseCopy(clip){
     showcaseCopy.innerHTML = `
       <p>
         This is recorded footage of a buyer exploring their future home,
-        changing finishes and seeing the result update instantly in real time.
+        changing finishes, appliances, layouts, and seeing the result update instantly in real time.
       </p>
       <p>
         The entire experience runs <strong>directly in the browser</strong>
