@@ -4330,7 +4330,7 @@ button{font:inherit}
   display:none;
 }
 
-@media (orientation:portrait) and (max-width:760px){
+@media (max-width:1050px), (max-height:680px){
 
   .speed-stage{
     overflow:hidden;
@@ -5365,4 +5365,265 @@ button{font:inherit}
   .showcase-video-shell .showcase-video-fullscreen{
     flex-basis:38px;width:38px;height:38px;
   }
+}
+
+
+/* V52 — viewport-safe layout audit.
+   Keep content inside the dynamic viewport, never rely on clipping as a fit strategy.
+   Preserve the original presentation on roomy displays. */
+:root{
+  --view-top:max(12px,env(safe-area-inset-top,0px));
+  --view-bottom:max(12px,env(safe-area-inset-bottom,0px));
+  --view-left:max(14px,env(safe-area-inset-left,0px));
+  --view-right:max(14px,env(safe-area-inset-right,0px));
+}
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.presentation{height:100dvh;min-height:0;width:100%;max-width:100%;overflow:hidden}
+.standard-continue{max-width:100%}
+#page-1 .intro-block{
+  max-height:calc(100% - 20.5% - var(--view-bottom));
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding-bottom:6px;
+}
+#page-1 .intro-block>*{flex-shrink:0}
+#page-1 .sequence-continue-button,#leapStage .sequence-continue-button{
+  top:auto;bottom:max(12%,var(--view-bottom));
+}
+#page-2 .technology-panel{
+  max-height:calc(100% - 26.5%);
+}
+#page-2 .technology-body{
+  overflow-y:auto;overscroll-behavior:contain;
+  font-size:clamp(14px,1.25vw,22px);
+  scrollbar-width:thin;
+}
+#page-2 .panel-continue-button{flex:none;max-width:100%}
+#panoramaStage .panorama-panel{
+  display:flex;flex-direction:column;align-items:center;
+  bottom:var(--view-bottom);
+  max-height:calc(100% - var(--view-top) - var(--view-bottom));
+  overflow:hidden;
+}
+#panoramaStage .panorama-panel h2,
+#panoramaStage .panorama-panel .standard-continue{flex:0 0 auto}
+#panoramaStage .panorama-copy{
+  flex:1 1 auto;min-height:0;width:100%;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+}
+#panoramaStage .panorama-panel p{
+  font-size:clamp(14px,1.05vw,19px);
+}
+#sphereStage .sphere-fallback{
+  max-height:calc(100% - var(--view-top) - var(--view-bottom));
+  overflow-y:auto;
+}
+#sphereStage .sphere-controls{bottom:var(--view-bottom);max-width:calc(100% - var(--view-left) - var(--view-right))}
+#sphereStage .sphere-guide{
+  bottom:calc(var(--view-bottom) + 70px);
+  max-height:calc(100% - var(--view-top) - var(--view-bottom) - 70px);
+  overflow:auto;
+}
+#sphereStage .sphere-controls .standard-continue{min-width:0}
+#leapStage .leap-message{font-size:clamp(23px,min(5.3vw,9dvh),68px)}
+
+/* All five video pages: in-flow card, real scroll fallback, no cropped text. */
+#videoShowcaseStage.is-visible{
+  display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding:var(--view-top) var(--view-right) var(--view-bottom) var(--view-left);
+}
+#videoShowcaseStage .video-showcase-card{
+  position:relative;left:auto;top:auto;
+  flex:0 0 auto;
+  width:min(100%,1220px,calc((100dvh - 145px) * 1.55));
+  max-height:none;min-width:0;
+  margin:auto;transform:scale(.97);
+}
+#videoShowcaseStage .video-showcase-card.is-visible{
+  animation:showcaseFlowIn 800ms cubic-bezier(.16,.84,.26,1) forwards;
+}
+@keyframes showcaseFlowIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+#videoShowcaseStage .showcase-video-shell{
+  width:100%;max-height:none;min-width:0;aspect-ratio:1633 / 905;
+}
+#videoShowcaseStage .showcase-video{object-fit:contain}
+#videoShowcaseStage .showcase-footer{
+  display:flex;align-items:center;gap:clamp(12px,2vw,28px);
+  margin-top:14px;min-width:0;
+}
+#videoShowcaseStage .showcase-copy{
+  min-width:0;max-width:none;overflow-wrap:break-word;
+  font-size:clamp(15px,1.2vw,22px);line-height:1.3;
+}
+#videoShowcaseStage .showcase-next-button{
+  flex:0 0 auto;min-width:120px;min-height:44px;margin:0;transform:none;
+}
+
+/* The method slides have an independently readable narrative and fixed action. */
+.old-method-content,.new-method-content{
+  max-height:calc(94% - 74px - var(--view-bottom));
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  padding-right:10px;padding-bottom:8px;
+}
+.old-method-continue,.new-method-continue,.speed-continue{bottom:var(--view-bottom)}
+#ownershipStage.is-visible{
+  overflow-y:auto;overflow-x:hidden;
+  display:flex;flex-direction:column;
+  padding:var(--view-top) var(--view-right) var(--view-bottom) var(--view-left);
+}
+#ownershipStage .ownership-content{
+  position:relative;left:auto;top:auto;transform:scale(.96);
+  width:min(100%,1260px);flex:0 0 auto;margin:auto;
+}
+#ownershipStage.animate-content .ownership-content{
+  animation:ownershipFlowIn 1800ms cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes ownershipFlowIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+#ownershipStage .ownership-logo{width:clamp(64px,min(9.5vw,17dvh),170px);margin-bottom:clamp(12px,4dvh,38px)}
+#ownershipStage .ownership-line{max-width:100%;margin-bottom:clamp(12px,4dvh,42px)}
+#ownershipStage h2{font-size:clamp(25px,min(4.2vw,9dvh),76px)}
+#ownershipStage .ownership-continue{margin-top:clamp(16px,5dvh,52px);min-height:44px}
+#finalDemoStage .final-contact-panel{
+  top:auto!important;bottom:var(--view-bottom);
+  max-width:calc(100% - var(--view-left) - var(--view-right));
+  max-height:calc(100% - var(--view-top) - var(--view-bottom));
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+#finalDemoStage .final-contact-actions .standard-continue{min-width:0;flex:1 1 0}
+#finalDemoStage .final-contact-actions{min-width:0}
+
+/* Portrait phones and narrow browser windows can scroll if the copy grows. */
+@media (max-width:760px){
+  #page-1 .intro-block{top:var(--view-top);max-height:calc(100% - var(--view-top) - var(--view-bottom));width:90%}
+  #page-1 .page-one-copy h1{font-size:clamp(20px,5.5vw,29px);margin-bottom:16px}
+  #page-1 .page-one-copy p{font-size:clamp(15px,4vw,19px);margin-bottom:14px}
+  #page-1 .play-cluster{margin-top:clamp(15px,4dvh,35px)}
+  #videoShowcaseStage .video-showcase-card{width:min(100%,680px)}
+  #videoShowcaseStage .showcase-footer{flex-direction:column;align-items:stretch;gap:12px}
+  #videoShowcaseStage .showcase-copy{width:100%;font-size:clamp(15px,3.8vw,18px);padding:14px 16px}
+  #videoShowcaseStage .showcase-next-button{align-self:center;min-width:150px}
+}
+@media (orientation:portrait) and (max-width:760px){
+  #page-2 .technology-panel{
+    top:42%;bottom:var(--view-bottom);max-height:none;
+    padding:14px 15px;
+  }
+  #page-2 .technology-panel h2{font-size:clamp(18px,5vw,24px)}
+  #page-2 .technology-body{font-size:14px;line-height:1.28}
+  #page-2 .technology-body p{margin-bottom:10px}
+  #page-2 .panel-continue-button{margin-top:10px;min-height:44px}
+  #panoramaStage .panorama-panel{max-height:60dvh;padding:14px 16px}
+  .old-method-content,.new-method-content{
+    left:var(--view-left);top:var(--view-top);
+    width:calc(100% - var(--view-left) - var(--view-right));
+    max-height:calc(100% - var(--view-top) - var(--view-bottom) - 62px);
+    transform:none;padding:12px 10px;
+  }
+  .old-method-title-row h2,.new-method-title-row h2{font-size:clamp(25px,7vw,34px)}
+  .old-method-bullet p,.new-method-bullet p{font-size:14px;line-height:1.25}
+  #finalDemoStage .final-contact-panel{bottom:var(--view-bottom);width:min(90%,420px)}
+  #finalDemoStage .final-contact-actions .standard-continue{flex:auto;min-height:44px}
+}
+
+/* Short landscape: video and description share the screen horizontally.
+   Next stays below the independently scrollable copy, not outside the viewport. */
+@media (orientation:landscape) and (max-height:620px){
+  #page-1 .intro-block{
+    top:var(--view-top);max-height:calc(100% - var(--view-top) - var(--view-bottom));
+    width:min(86%,1050px);
+  }
+  #page-1 .page-one-copy h1{font-size:clamp(19px,5dvh,32px);margin-bottom:10px}
+  #page-1 .page-one-copy p{font-size:clamp(14px,3.7dvh,19px);line-height:1.25;margin-bottom:10px}
+  #page-1 .play-cluster{margin-top:12px;gap:5px}
+  #page-1 .play-button{width:clamp(44px,14dvh,66px)}
+  #page-1 .sequence-continue-button,#leapStage .sequence-continue-button{bottom:var(--view-bottom);height:44px}
+  #page-2 .technology-panel{max-height:82%;min-height:0}
+  #page-2 .technology-body{font-size:clamp(13px,3.5dvh,17px);line-height:1.25}
+  #panoramaStage .panorama-panel{
+    width:min(86%,650px);max-height:calc(100% - var(--view-top) - var(--view-bottom));
+    padding:10px 18px;
+  }
+  #panoramaStage .panorama-panel h2{font-size:clamp(17px,4dvh,23px);margin-bottom:8px}
+  #panoramaStage .panorama-panel p{font-size:14px;line-height:1.25}
+  #panoramaStage .panorama-panel .standard-continue{height:44px;margin-top:6px}
+  #videoShowcaseStage .video-showcase-card{
+    width:min(100%,1300px);display:grid;
+    grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+    align-items:center;gap:clamp(10px,2vw,24px);
+  }
+  #videoShowcaseStage .showcase-video-shell{
+    max-height:calc(100dvh - var(--view-top) - var(--view-bottom));
+    height:auto;aspect-ratio:1633 / 905;
+  }
+  #videoShowcaseStage .showcase-footer{
+    flex-direction:column;align-items:stretch;justify-content:center;
+    margin:0;gap:9px;min-height:0;
+    max-height:calc(100dvh - var(--view-top) - var(--view-bottom));
+  }
+  #videoShowcaseStage .showcase-copy{
+    flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+    font-size:clamp(14px,3.7dvh,18px);line-height:1.25;
+    padding:10px 12px;
+  }
+  #videoShowcaseStage .showcase-next-button{
+    align-self:center;height:44px;min-height:44px;
+    min-width:120px;padding:0 24px;
+  }
+  .old-method-content,.new-method-content{
+    top:var(--view-top);left:var(--view-left);
+    width:min(61%,720px);
+    max-height:calc(100% - var(--view-top) - var(--view-bottom));
+    transform:none;padding:8px 12px;
+    background:rgba(0,0,0,.25);border-radius:14px;
+  }
+  .old-method-eyebrow,.new-method-eyebrow{margin-bottom:8px}
+  .old-method-logo,.new-method-logo{width:clamp(42px,12dvh,72px)}
+  .old-method-title-row h2,.new-method-title-row h2{font-size:clamp(21px,5.4dvh,34px)}
+  .old-method-divider,.new-method-divider{margin:10px 0}
+  .old-method-intro,.new-method-intro{font-size:14px;margin-bottom:10px}
+  .old-method-bullet,.new-method-bullet{margin:0 0 9px;gap:9px;grid-template-columns:22px 1fr}
+  .old-method-bullet h3,.new-method-bullet h3{font-size:16px}
+  .old-method-bullet p,.new-method-bullet p{font-size:13px;line-height:1.2}
+  .old-method-continue,.new-method-continue{right:var(--view-right);bottom:var(--view-bottom);min-width:120px;height:44px}
+  #finalDemoStage .final-contact-panel{
+    width:min(88%,640px);padding:10px 14px 8px;
+    max-height:calc(100% - var(--view-top) - var(--view-bottom));
+  }
+  #finalDemoStage .final-title-sequence img{transform:translateY(-22dvh) scale(.82)!important}
+  #finalDemoStage .final-contact-actions .standard-continue{height:44px;font-size:13px;padding:0 14px}
+}
+/* Extremely short windows: keep the narrative reachable even if the video
+   and actions cannot occupy a useful side-by-side minimum width. */
+@media (orientation:landscape) and (max-height:240px){
+  #videoShowcaseStage .video-showcase-card{display:block;width:min(100%,550px)}
+  #videoShowcaseStage .showcase-footer{max-height:none;margin-top:10px}
+  #videoShowcaseStage .showcase-copy{overflow:visible}
+}
+/* Existing mobile graph is also used for constrained landscape/tablet screens. */
+@media (max-width:1050px), (max-height:680px){
+  #speedStage .speed-mobile-layout{
+    padding:var(--view-top) var(--view-right) calc(var(--view-bottom) + 16px) var(--view-left);
+    overflow-y:auto;overflow-x:hidden;
+  }
+  #speedStage .speed-mobile-continue{min-height:44px}
+}
+@media (orientation:landscape) and (max-height:680px){
+  #speedStage .speed-mobile-layout{padding-top:16px}
+  #speedStage .speed-mobile-chart-card,#speedStage .speed-mobile-hero,
+  #speedStage .speed-mobile-metrics,#speedStage .speed-mobile-baseline,
+  #speedStage .speed-mobile-benefits,#speedStage .speed-mobile-sources{
+    width:min(100%,680px);
+  }
+}
+#videoShowcaseStage .showcase-video-shell:fullscreen{
+  width:100%;height:100%;max-height:none;aspect-ratio:auto;
+}
+#videoShowcaseStage .showcase-video-shell:-webkit-full-screen{
+  width:100%;height:100%;max-height:none;aspect-ratio:auto;
 }

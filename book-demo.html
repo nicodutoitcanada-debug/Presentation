@@ -95,6 +95,10 @@
       color:rgba(255,255,255,.55);
       font-size:13px;
     }
+    html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+    body{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center}
+    .card{width:min(100%,620px);margin:auto;flex-shrink:0}
+    @media(max-height:500px){.card{padding:16px}.logo{width:62px;margin-bottom:10px}h1{font-size:27px}p{font-size:15px;margin-top:9px}.actions{margin-top:14px;gap:8px}.button{min-height:44px}.email{margin-top:12px}}
   </style>
 </head>
 <body>

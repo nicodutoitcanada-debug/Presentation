@@ -1614,6 +1614,8 @@ function playShowcaseClip(clip){
   showcaseVideo.pause();
   showcaseClip = clip;
   setShowcaseCopy(clip);
+  videoShowcaseStage.scrollTop = 0;
+  showcaseCopy.scrollTop = 0;
   resetShowcaseControls();
 
   // Promote the standby element, preserving buffered bytes.
@@ -1872,7 +1874,7 @@ async function openOldMethodSlide(){
 
   videoShowcaseCard.style.transition = 'opacity 420ms ease, transform 420ms ease';
   videoShowcaseCard.style.opacity = '0';
-  videoShowcaseCard.style.transform = 'translate(-50%,-50%) scale(.97)';
+  videoShowcaseCard.style.transform = 'scale(.97)';
 
   await wait(430);
 
