@@ -330,7 +330,10 @@ function preloadImageFile(src){
 
 function preloadVideoFile(src){
   return cachePromise(`video:${src}`,() => new Promise((resolve,reject) => {
-    const video = document.createElement('video');
+    const existing = src === 'Blue Background.mp4?v=54' ? blueBackground :
+    src === 'MP4/old method.mp4?v=54' ? oldMethodVideo :
+    src === 'MP4/new method.mp4?v=54' ? newMethodVideo : null;
+    const video = existing || document.createElement('video');
     let settled = false;
 
     const finish = () => {
@@ -361,8 +364,11 @@ function preloadVideoFile(src){
     video.addEventListener('canplaythrough',finish,{once:true});
     video.addEventListener('error',fail,{once:true});
 
-    video.src = src;
-    video.load();
+    if(video.readyState >= 2){ finish(); return; }
+    if(!existing){
+      video.src = src;
+      video.load();
+    }
 
     // Do not hang forever on browsers that are conservative with preloading.
     setTimeout(finish,8000);
@@ -373,7 +379,7 @@ function preloadSequenceFolder(folder){
   const promises = [];
 
   for(let i=FIRST_FRAME;i<=LAST_FRAME;i++){
-    const src = `Sequences/${folder}/Title${String(i).padStart(2,'0')}.png`;
+    const src = `Sequences/${folder}/Title${String(i).padStart(2,'0')}.webp`;
     promises.push(preloadImageFile(src));
   }
 
@@ -421,11 +427,12 @@ function warmNextStep(...promises){
 
 function preloadPlanStep(){
   return Promise.all([
-    preloadImageFile('logo.png'),
-    preloadImageFile('Plan/top view.png'),
-    preloadImageFile('Plan/camera.png'),
-    preloadImageFile('Plan/cam view.png'),
-    preloadImageFile('Plan/mask.jpg')
+    preloadImageFile('logo.webp'),
+    preloadImageFile('Plan/top view.png?v=54'),
+    preloadImageFile('Plan/camera.png?v=54'),
+    preloadImageFile('Plan/cam view.png?v=54'),
+    preloadImageFile('Plan/mask.jpg'),
+    preloadImageFile('Plan/panorama.jpg')
   ]);
 }
 
@@ -514,11 +521,11 @@ function stopShowcasePlayback(){
 }
 
 function preloadOldMethodStep(){
-  return preloadVideoFile('MP4/old method.mp4');
+  return preloadVideoFile('MP4/old method.mp4?v=54');
 }
 
 function preloadNewMethodStep(){
-  return preloadVideoFile('MP4/new method.mp4');
+  return preloadVideoFile('MP4/new method.mp4?v=54');
 }
 
 function preloadOwnershipStep(){
@@ -527,9 +534,9 @@ function preloadOwnershipStep(){
 
 function preloadGraphStep(){
   return Promise.all([
-    preloadVideoFile('Blue Background.mp4'),
-    preloadImageFile('mountain.png'),
-    preloadImageFile('logo.png'),
+    preloadVideoFile('Blue Background.mp4?v=54'),
+    preloadImageFile('mountain.webp'),
+    preloadImageFile('logo.webp'),
     preloadImageFile('assets/speed-lightning.svg'),
     preloadImageFile('assets/speed-bars.svg'),
     preloadImageFile('assets/speed-trophy.svg')
@@ -542,7 +549,7 @@ function preloadGraphStep(){
    ========================================================= */
 
 function framePath(frame){
-  return `Sequences/Title 01/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 01/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadSequence(){
@@ -587,7 +594,7 @@ async function startCurrentTechnology(){
   introStarted = true;
 
   await waitForAssets([
-    preloadVideoFile('Blue Background.mp4'),
+    preloadVideoFile('Blue Background.mp4?v=54'),
     preloadSequenceFolder('Title 01')
   ]);
 
@@ -597,7 +604,7 @@ async function startCurrentTechnology(){
   const playPromise = blueBackground.play();
   if(playPromise){
     playPromise.catch(err => {
-      console.warn('Blue Background.mp4 could not play:',err);
+      console.warn('Blue Background.mp4?v=54 could not play:',err);
     });
   }
 
@@ -677,6 +684,7 @@ async function openPanoramaExplanation(){
   if(!page2.classList.contains('active')) return;
 
   technologyContinueBtn.disabled = true;
+  warmNextStep(preloadSequence2());
 
   technologyPanel.classList.add('is-fading-out');
   planBranding.classList.add('is-fading-out');
@@ -1299,7 +1307,7 @@ function installSphereInteraction(){
    ========================================================= */
 
 function framePath2(frame){
-  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadSequence2(){
@@ -1381,7 +1389,7 @@ function startTitle02Phase(){
   const playPromise = blueBackground.play();
   if(playPromise){
     playPromise.catch(err => {
-      console.warn('Blue Background.mp4 could not play:',err);
+      console.warn('Blue Background.mp4?v=54 could not play:',err);
     });
   }
 
@@ -1868,7 +1876,7 @@ async function openOldMethodSlide(){
   const p = oldMethodVideo.play();
   if(p){
     p.catch(err => {
-      console.warn('MP4/old method.mp4 could not play:',err);
+      console.warn('MP4/old method.mp4?v=54 could not play:',err);
     });
   }
 
@@ -1913,7 +1921,7 @@ async function openOldMethodFromOwnership(){
   const p = oldMethodVideo.play();
   if(p){
     p.catch(err => {
-      console.warn('MP4/old method.mp4 could not play:',err);
+      console.warn('MP4/old method.mp4?v=54 could not play:',err);
     });
   }
 
@@ -1996,7 +2004,7 @@ async function openNewMethodSlide(){
   const p = newMethodVideo.play();
   if(p){
     p.catch(err => {
-      console.warn('MP4/new method.mp4 could not play:',err);
+      console.warn('MP4/new method.mp4?v=54 could not play:',err);
     });
   }
 
@@ -2205,7 +2213,7 @@ async function openSpeedStage(){
   const p = speedBlueBackground.play();
   if(p){
     p.catch(err => {
-      console.warn('Blue Background.mp4 could not play:',err);
+      console.warn('Blue Background.mp4?v=54 could not play:',err);
     });
   }
 
@@ -2242,7 +2250,7 @@ async function openSpeedStageFromOwnership(){
   // Final screen reuses Title 02, so warm it while the graph is being viewed.
   warmNextStep(
     preloadSequenceFolder('Title 02'),
-    preloadVideoFile('Blue Background.mp4')
+    preloadVideoFile('Blue Background.mp4?v=54')
   );
 
   clearOwnershipTimers();
@@ -2266,7 +2274,7 @@ async function openSpeedStageFromOwnership(){
   speedBlueBackground.currentTime = 0;
   const p = speedBlueBackground.play();
   if(p){
-    p.catch(err => console.warn('Blue Background.mp4 could not play:',err));
+    p.catch(err => console.warn('Blue Background.mp4?v=54 could not play:',err));
   }
 
   requestAnimationFrame(() => {
@@ -2321,7 +2329,7 @@ function resetSpeedStage(){
    ========================================================= */
 
 function finalFramePath(frame){
-  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.png`;
+  return `Sequences/Title 02/Title${String(frame).padStart(2,'0')}.webp`;
 }
 
 function preloadFinalSequence(){
@@ -2367,7 +2375,7 @@ async function openFinalDemoStage(){
   finalTransitionRunning = true;
 
   await waitForAssets([
-    preloadVideoFile('Blue Background.mp4'),
+    preloadVideoFile('Blue Background.mp4?v=54'),
     preloadSequenceFolder('Title 02')
   ]);
 
@@ -2430,7 +2438,7 @@ async function openFinalDemoStage(){
   const p = finalBlueBackground.play();
   if(p){
     p.catch(err => {
-      console.warn('Blue Background.mp4 could not play on final slide:',err);
+      console.warn('Blue Background.mp4?v=54 could not play on final slide:',err);
     });
   }
 
@@ -2540,12 +2548,7 @@ sphereBackBtn.addEventListener('click',backOutsideSphere);
 
 sphereContinueBtn.addEventListener('click',openLeapSection);
 
-// By the time the user is interacting with the sphere, the next title
-// sequence and its looping background should already be in cache.
-warmNextStep(
-  preloadSequenceFolder('Title 02'),
-  preloadVideoFile('Blue Background.mp4')
-);
+// Title 02 is preloaded when the panorama is reached, not at initial entry.
 
 sequenceContinueBtn2.addEventListener('click',openVideoShowcase);
 
@@ -2789,7 +2792,7 @@ function preloadPlanAssets(){
   Each subsequent step preloads its own NEXT asset in the background.
 */
 warmNextStep(
-  preloadVideoFile('Blue Background.mp4'),
+  preloadVideoFile('Blue Background.mp4?v=54'),
   preloadSequenceFolder('Title 01')
 );
 
